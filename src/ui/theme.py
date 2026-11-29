@@ -11,7 +11,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-APP_NAME = "Glide"                                   # tên hiển thị; đổi ở đây là đổi mọi nơi
+APP_NAME = "HGISS"                                   # tên hiển thị; đổi ở đây là đổi mọi nơi
 APP_TAGLINE = "Điều khiển slide bằng cử chỉ tay"
 
 
@@ -44,7 +44,8 @@ FONT = "Lato"            # đóng gói trong assets/fonts (Windows); hệ khác 
 
 C = {
     # nền và bề mặt
-    "bg": "#F3F4F9",             # nền cửa sổ
+    "bg": "#F6EEFF",             # nền cửa sổ
+    "bg_2": "#7C3AED",
     "surface": "#FFFFFF",        # thẻ, thanh bên
     "surface_alt": "#F7F8FC",    # hàng đang rê chuột
     "segment": "#ECEEF6",        # rãnh của nút chọn hai phía, ô phím

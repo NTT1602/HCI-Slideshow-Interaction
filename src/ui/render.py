@@ -8,7 +8,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageTk
 
 from .theme import C
-
+LOGO_PATH = Path(__file__).parent / "assets" / "label.png"
 SS = 4                   # hệ số vẽ phóng to (siêu lấy mẫu)
 _cache: dict = {}
 
@@ -101,21 +101,20 @@ def icon(widget, kind, size, color):
         return im.resize((size, size), Image.LANCZOS)
     return _photo(widget, ("icon", kind, size, color), build)
 
-
+def background(widget, w, h, c1, c2):
+    """Nền chuyển sắc chéo w x h (vẽ một lần, dùng cỡ màn hình để không phải vẽ lại khi đổi cỡ cửa sổ)."""
+    return _photo(widget, ("bg", w, h, c1, c2), lambda: _gradient(w, h, c1, c2, diagonal=True).convert("RGB"))
+    
 def logo_image(size):
-    """Logo: ô vuông bo góc chuyển sắc chàm -> tím, bên trong là màn chiếu với mũi tên "tiếp" và vệt vuốt."""
-    S = size * SS
-    im = _gradient(S, S, C["accent"], C["accent_2"], diagonal=True)
-    im.putalpha(_mask(S, S, int(S * .28)))
-    d = ImageDraw.Draw(im)
-    white, lw = (255, 255, 255, 255), max(2, round(S * .065))
-    d.rounded_rectangle([S * .2, S * .24, S * .8, S * .66], S * .07, outline=white, width=lw)      # màn chiếu
-    d.line([(S * .5, S * .66), (S * .5, S * .78)], fill=white, width=lw)                          # chân
-    d.line([(S * .38, S * .79), (S * .62, S * .79)], fill=white, width=lw)
-    d.line([(S * .45, S * .35), (S * .56, S * .45), (S * .45, S * .55)], fill=white, width=lw, joint="curve")   # mũi tên
-    for i, y in enumerate((.38, .45, .52)):                                                         # vệt vuốt
-        d.line([(S * (.28 + .03 * abs(i - 1)), S * y), (S * .37, S * y)], fill=(255, 255, 255, 170), width=max(1, lw // 2))
-    return im.resize((size, size), Image.LANCZOS)
+    """Logo: đọc assets/label.png (512x512) rồi thu về size x size, giữ nền trong suốt.
+    Thiếu file thì vẽ ô vuông chuyển sắc trơn để giao diện vẫn chạy."""
+    try:
+        return Image.open(LOGO_PATH).convert("RGBA").resize((size, size), Image.LANCZOS)
+    except (OSError, ValueError):
+        S = size * SS
+        im = _gradient(S, S, C["accent"], C["accent_2"], diagonal=True)
+        im.putalpha(_mask(S, S, int(S * .28)))
+        return im.resize((size, size), Image.LANCZOS)
 
 
 def logo(widget, size):

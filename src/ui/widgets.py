@@ -7,7 +7,7 @@ import tkinter as tk
 import tkinter.font as tkfont
 
 from . import render
-from .theme import BADGE, C, RADIUS, RADIUS_SM, SHADOW, SPACE, TARGET, TYPE, px
+from .theme import BADGE, C, RADIUS, RADIUS_SM, SHADOW, SPACE, TARGET, TYPE, mix, px
 
 FOCUS_PAD = px(3)        # khoảng chừa quanh thành phần để vẽ viền focus
 
@@ -160,14 +160,36 @@ class Segmented(_Interactive):
     def __init__(self, parent, options, value, command, height=px(42)):
         self.options, self.value, self.on_pick = options, value, command
         self.hot = None
+        self._pos = float(self._index(value))          # vị trí (theo chỉ số) của ô trắng; số lẻ khi đang trượt
+        self._job = None
         super().__init__(parent, height + 2 * FOCUS_PAD)
         self.bind("<Motion>", self._motion)
         self.bind("<Left>", lambda _e: self._step(-1))
         self.bind("<Right>", lambda _e: self._step(1))
 
+    def _index(self, value):
+        return [o[0] for o in self.options].index(value)
+
     def set(self, value):
         self.value = value
-        self.draw()
+        self._glide()
+
+    def _glide(self):
+        """Ô trắng trượt tới lựa chọn mới: mỗi 16 ms đi 35% quãng còn lại (nhanh rồi chậm dần)."""
+        if self._job:
+            self.after_cancel(self._job)
+            self._job = None
+        target = float(self._index(self.value))
+
+        def step():
+            d = target - self._pos
+            if abs(d) < 0.02:
+                self._pos, self._job = target, None
+            else:
+                self._pos += d * 0.35
+                self._job = self.after(16, step)
+            self.draw()
+        step()
 
     def _index_at(self, x):
         w = self.winfo_width() - 2 * FOCUS_PAD
@@ -206,14 +228,16 @@ class Segmented(_Interactive):
         self.focus_ring(w, h)
         seg = (w - 2 * p - 2 * gap) / n
         sh = SHADOW["raised"]
+        if self._job is None:                       # không đang trượt: bám theo value
+            self._pos = float(self._index(self.value))
+        cur = int(round(self._pos))                 # lựa chọn gần ô trắng nhất: chữ đậm + chấm màu hiện ở đây
+        sw, sh_h, m = int(seg), h - 2 * p - 2 * gap, render.margin(sh)
+        self.img(p + gap + self._pos * seg - m, p + gap - m,
+                 render.shape(self, sw, sh_h, RADIUS - px(2), fill=C["surface"], shadow=sh))      # ô trắng trượt
         for i, (key, text, dot) in enumerate(self.options):
             x0 = p + gap + i * seg
-            sw, sh_h = int(seg), h - 2 * p - 2 * gap
-            on = key == self.value
-            if on:
-                m = render.margin(sh)
-                self.img(x0 - m, p + gap - m, render.shape(self, sw, sh_h, RADIUS - px(2), fill=C["surface"], shadow=sh))
-            elif self.hot == i and self.enabled:
+            on = i == cur
+            if not on and self.hot == i and self.enabled:
                 self.img(x0, p + gap, render.shape(self, sw, sh_h, RADIUS - px(2), fill="#FFFFFF99"))
             font = TYPE["body_b"] if on else TYPE["body"]
             d = px(8)
@@ -223,7 +247,6 @@ class Segmented(_Interactive):
                 self.img(x, h / 2, render.circle(self, d, fill=dot), anchor="w")
                 x += d + px(6)
             self.create_text(x, h / 2, text=text, anchor="w", font=font, fill=C["text"] if on else C["text_2"])
-
 
 class RadioRow(_Interactive):
     """Một hàng chọn: vòng tròn + nhãn màu + tên. Dùng trong RadioList."""
@@ -311,10 +334,12 @@ def keycap(parent, text):
 
 
 class Toggle(_Interactive):
-    """Công tắc bật/tắt + nhãn. var: BooleanVar. command() gọi sau khi đổi."""
+    """Công tắc bật/tắt + nhãn. var: BooleanVar. command() gọi sau khi đổi. Núm trượt mượt (kiểu iPhone)."""
 
     def __init__(self, parent, var, text, command=None, shortcut=None):
         self.var, self.text, self.shortcut = var, text, shortcut
+        self._pos = 1.0 if var.get() else 0.0      # vị trí núm: 0 = tắt, 1 = bật (số lẻ khi đang trượt)
+        self._job = None
         super().__init__(parent, px(38), command=command)
 
     def invoke(self, *_):
@@ -322,27 +347,47 @@ class Toggle(_Interactive):
             self.var.set(not self.var.get())
             if self.command:
                 self.command()
-            self.draw()
+            self._glide()
         return "break"
+
+    def _glide(self):
+        """Đưa núm tới vị trí mới: mỗi 16 ms đi 35% quãng còn lại (nhanh rồi chậm dần, khoảng 0,2 giây)."""
+        if self._job:
+            self.after_cancel(self._job)
+            self._job = None
+        target = 1.0 if self.var.get() else 0.0
+
+        def step():
+            d = target - self._pos
+            if abs(d) < 0.03:
+                self._pos, self._job = target, None
+            else:
+                self._pos += d * 0.25
+                self._job = self.after(16, step)
+            self.draw()
+        step()
 
     def draw(self):
         self.delete("all")
         w, h = self.size()
         if w < 10:
             return
-        on, cy, x0 = self.var.get(), h / 2, px(4)
+        if self._job is None:                       # không đang trượt: bám theo var (phòng khi var bị đổi từ nơi khác)
+            self._pos = 1.0 if self.var.get() else 0.0
+        p, cy, x0 = self._pos, h / 2, px(4)
         tw, th = px(38), px(22)
-        if on:
+        off_fill = C["segment"] if self.hover else C["surface"]
+        if p >= 1.0:
             g = (C["accent_hover"], C["accent_2_hover"]) if self.hover else (C["accent"], C["accent_2"])
             self.img(x0, cy, render.shape(self, tw, th, th // 2, grad=g), anchor="w")
-        else:
-            self.img(x0, cy, render.shape(self, tw, th, th // 2, fill=C["segment"] if self.hover else C["surface"],
-                                          outline=C["border_ui"], width=px(1.5)), anchor="w")
+        else:                                       # tắt, hoặc đang trượt: màu rãnh pha dần từ xám sang màu nhấn
+            self.img(x0, cy, render.shape(self, tw, th, th // 2, fill=mix(off_fill, C["accent"], p),
+                                          outline=mix(C["border_ui"], C["accent"], p), width=px(1.5)), anchor="w")
         k = px(16)
-        sh = SHADOW["raised"] if on else None
+        sh = SHADOW["raised"] if p > 0.5 else None
         m = render.margin(sh)
-        kx = x0 + (tw - k - px(3) if on else px(3))
-        self.img(kx - m, cy - k / 2 - m, render.circle(self, k, fill=C["surface"] if on else C["border_ui"], shadow=sh))
+        kx = x0 + px(3) + (tw - k - px(6)) * p
+        self.img(kx - m, cy - k / 2 - m, render.circle(self, k, fill=mix(C["border_ui"], C["surface"], p), shadow=sh))
         if self.focused:
             self.img(x0 - px(3), cy, render.shape(self, tw + px(6), th + px(6), th // 2 + px(3), outline=C["focus"], width=px(2)),
                      anchor="w")
@@ -352,7 +397,6 @@ class Toggle(_Interactive):
             kx = x0 + tw + px(12) + measure(TYPE["body"], self.text) + px(10)
             self.img(kx, cy, keycap_image(self, self.shortcut), anchor="w")
             self.create_text(kx + kw / 2, cy, text=self.shortcut, font=TYPE["small_b"], fill=C["text_2"])
-
 
 class Tabs(tk.Frame):
     """Thanh tab chữ + gạch chân chuyển sắc ở tab đang chọn. tabs: [(key, chữ)]. command(key)."""
@@ -416,6 +460,10 @@ class Card(tk.Frame):
         self.bgc.delete("all")
         if w < 2 * m + 10 or h < 2 * m + 10:
             return
+        top = self.winfo_toplevel()
+        bg = getattr(top, "bg_img", None)
+        if bg is not None and self["bg"].lower() == C["bg"].lower():
+            self.bgc.create_image(top.winfo_rootx() - self.winfo_rootx(), top.winfo_rooty() - self.winfo_rooty(), image=bg, anchor="nw")
         self.bgc.create_image(0, 0, anchor="nw", image=render.shape(
             self.bgc, w - 2 * m, h - 2 * m, self.radius, fill=self.fill, outline=self.outline,
             width=1 if self.outline else 0, shadow=self.shadow))

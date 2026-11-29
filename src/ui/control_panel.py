@@ -212,10 +212,20 @@ class ControlApp:
         r.rowconfigure(0, weight=1)
         r.columnconfigure(0, minsize=SIDEBAR_W)
         r.columnconfigure(1, weight=1)
+        self.bg_img = render.background(r, r.winfo_screenwidth(), r.winfo_screenheight(), C["bg"], C["bg_2"])
+        r.bg_img = self.bg_img    
+        self.bg_label = tk.Label(r, image=self.bg_img, bd=0)
+        self.bg_label.place(x=0, y=0)
+        self.bg_label.lower()
         self._build_sidebar()
         self.content = tk.Frame(r, bg=C["bg"])
         self.content.grid(row=0, column=1, sticky="nsew")
+        self.content_bg = tk.Label(self.content, image=self.bg_img, bd=0)
+        self.content_bg.place(x=0, y=0)
+        self.content_bg.lower()
+        self.content.bind("<Configure>", lambda _e: self.content_bg.place(x=-self.content.winfo_x(), y=-self.content.winfo_y()))
         r.bind("<Key>", self._on_key)
+        self._guide_lock = False
         r.bind("<Configure>", self._on_configure, add="+")
         self._refresh_sidebar()
         self._fit(center=True)
@@ -304,7 +314,7 @@ class ControlApp:
 
     def _on_configure(self, e):
         """Người dùng kéo rộng / phóng to cửa sổ khi hướng dẫn đang ẩn: hiện hướng dẫn cho khỏi trống."""
-        if e.widget is self.root and e.width > SIDEBAR_W + px(320) and not self._guide_on():
+        if e.widget is self.root and e.width > SIDEBAR_W + px(320) and not self._guide_on() and not self._guide_lock:
             self.root.after_idle(lambda: None if self._guide_on() else self.toggle_guide())
 
     def is_maximized(self) -> bool:
@@ -405,10 +415,12 @@ class ControlApp:
             from .gesture_guide import GuidePanel  # nhập muộn
             self.guide = GuidePanel(self.tk, self.content, labels=getattr(self.cfg, "external_labels", {}), font=FONT, policy=self.policy)
         if self.guide.visible:
+            self._guide_lock = True                      # chặn tự bật lại trong lúc cửa sổ đang thu về
+            self.guide.hide()                            # ẩn trước, để _fit bên dưới đặt luôn cỡ thu gọn
+            self.guide_btn.set(variant="ghost")
             if self.is_maximized():
                 self.set_maximized(False)
-            self.guide.hide()
-            self.guide_btn.set(variant="ghost")
+            self.root.after(500, lambda: setattr(self, "_guide_lock", False))
         else:
             self.guide.show(padx=SPACE["lg"], pady=SPACE["lg"])
             self.guide_btn.set(variant="soft")
